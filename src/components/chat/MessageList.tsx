@@ -1,4 +1,7 @@
+'use client';
+
 import React, { useEffect, useRef } from 'react';
+import { useReducedMotion } from 'framer-motion';
 import { Message } from '../../types/chat';
 import { MessageBubble } from './MessageBubble';
 import { ChatStatus, StatusPuppy } from './StatusPuppy';
@@ -10,24 +13,25 @@ interface MessageListProps {
 
 export function MessageList({ messages, chatStatus }: MessageListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-
-  const scrollToBottom = () => {
-    if (containerRef.current) {
-      containerRef.current.scrollTo({
-        top: containerRef.current.scrollHeight,
-        behavior: 'smooth',
-      });
-    }
-  };
+  const reduce = useReducedMotion();
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, chatStatus]);
+    const el = containerRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: reduce || chatStatus === 'streaming' ? 'auto' : 'smooth',
+    });
+  }, [messages, chatStatus, reduce]);
 
   return (
     <div
       ref={containerRef}
-      className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 bg-surface-ground/50 no-scrollbar"
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions text"
+      aria-label="Nội dung cuộc trò chuyện tư vấn Petcare"
+      className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 bg-surface-ground/60 no-scrollbar"
     >
       <div className="w-full max-w-3xl mx-auto flex flex-col py-2">
         {messages.map((message) => (

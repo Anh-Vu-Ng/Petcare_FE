@@ -1,44 +1,58 @@
 import { useState, useEffect, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { Message } from '../types/chat';
+import { ContextDoc, Message } from '../types/chat';
 import { chatApi } from '../services/api';
 import { ChatStatus } from '../components/chat/StatusPuppy';
+
+const SESSION_STORAGE_KEY = 'petcare_session_id';
+
+function getOrCreateSessionId(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    let sid = sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!sid) {
+      sid = uuidv4();
+      sessionStorage.setItem(SESSION_STORAGE_KEY, sid);
+    }
+    return sid;
+  } catch {
+    return uuidv4();
+  }
+}
 
 export function useChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [chatStatus, setChatStatus] = useState<ChatStatus>('idle');
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  
-  // Ref for the current stream content to handle React state updates
+
+  const sessionIdRef = useRef<string>('');
   const streamContentRef = useRef<string>('');
 
   useEffect(() => {
-    // Initialize session
-    let sid = sessionStorage.getItem('petcare_session_id');
-    if (!sid) {
-      sid = uuidv4();
-      sessionStorage.setItem('petcare_session_id', sid);
-    }
-    setSessionId(sid);
+    const sid = getOrCreateSessionId();
+    sessionIdRef.current = sid;
+    if (!sid) return;
 
-    // Load history without locking MessageInput
-    const loadHistory = async () => {
-      if (sid) {
-        setIsHistoryLoading(true);
-        const history = await chatApi.getHistory(sid);
-        if (history && history.length > 0) {
+    let cancelled = false;
+    chatApi
+      .getHistory(sid)
+      .then((history) => {
+        if (!cancelled && history && history.length > 0) {
           setMessages(history);
         }
-        setIsHistoryLoading(false);
-      }
-    };
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsHistoryLoading(false);
+        }
+      });
 
-    loadHistory();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Simulate typing effect for the response
   const simulateStreaming = async (
     fullText: string,
     messageId: string,
@@ -47,75 +61,93 @@ export function useChat() {
       from_cache?: boolean;
       elapsed_time?: number;
       num_docs?: number;
-      context_docs?: any[];
+      context_docs?: ContextDoc[];
       price_data?: string;
       timing?: Record<string, number>;
       standalone_query?: string;
     }
   ) => {
-    streamContentRef.current = '';
-    const chunks = fullText.split(/(\s+)/); // Split by spaces to stream words
-    
-    // Create an initial empty message
-    setMessages(prev => [...prev, {
-      id: messageId,
-      role: 'assistant',
-      content: '',
-      timestamp: Date.now()
-    }]);
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    for (let i = 0; i < chunks.length; i++) {
-      await new Promise(resolve => setTimeout(resolve, 15 + Math.random() * 20)); // Delay between words
-      streamContentRef.current += chunks[i];
-      
-      setMessages(prev => prev.map(msg => 
-        msg.id === messageId 
-          ? { ...msg, content: streamContentRef.current } 
-          : msg
-      ));
+    if (prefersReducedMotion || fullText.length <= 60) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: messageId,
+          role: 'assistant',
+          content: fullText,
+          timestamp: Date.now(),
+          ...metadata,
+        },
+      ]);
+      return;
     }
 
-    // Attach metadata after streaming completes to avoid jumpy UI layouts
+    streamContentRef.current = '';
+    const tokens = fullText.split(/(\s+)/);
+    const batchSize = 8; // ~4 words + spaces per frame (~18-22fps instead of per-word re-renders)
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: messageId,
+        role: 'assistant',
+        content: '',
+        timestamp: Date.now(),
+      },
+    ]);
+
+    for (let i = 0; i < tokens.length; i += batchSize) {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(() => {
+          window.requestAnimationFrame(() => resolve());
+        }, 36);
+      });
+      streamContentRef.current += tokens.slice(i, i + batchSize).join('');
+      const snapshot = streamContentRef.current;
+
+      setMessages((prev) =>
+        prev.map((msg) => (msg.id === messageId ? { ...msg, content: snapshot } : msg))
+      );
+    }
+
     if (metadata) {
-      setMessages(prev => prev.map(msg => 
-        msg.id === messageId 
-          ? { ...msg, ...metadata } 
-          : msg
-      ));
+      setMessages((prev) =>
+        prev.map((msg) => (msg.id === messageId ? { ...msg, ...metadata } : msg))
+      );
     }
   };
 
   const sendMessage = async (content: string) => {
-    if (!content.trim() || !sessionId) return;
+    const trimmed = content.trim();
+    if (!trimmed) return;
+
+    const sid = sessionIdRef.current || getOrCreateSessionId();
+    sessionIdRef.current = sid;
 
     const userMsgId = uuidv4();
     const newUserMsg: Message = {
       id: userMsgId,
       role: 'user',
-      content,
-      timestamp: Date.now()
+      content: trimmed,
+      timestamp: Date.now(),
     };
 
-    setMessages(prev => [...prev, newUserMsg]);
+    setMessages((prev) => [...prev, newUserMsg]);
     setIsLoading(true);
-    
-    // 1. Chú cún hóng hớt: ngồi im, vểnh tai nghe ngóng
-    setChatStatus('sending');
-    await new Promise(resolve => setTimeout(resolve, 800));
-
-    // 2. Xử lý RAG: vẫy đuôi chờ đợi sốt ruột
     setChatStatus('thinking');
 
     try {
       const response = await chatApi.sendMessage({
-        session_id: sessionId,
-        message: content
+        session_id: sid,
+        message: trimmed,
       });
 
       const botMsgId = uuidv4();
       const botAnswer = response.answer || response.message || '';
-      
-      // 3. Chữ bắt đầu xuất hiện: nhảy cẫng hân hoan
+
       setChatStatus('streaming');
       await simulateStreaming(botAnswer, botMsgId, {
         intent: response.intent,
@@ -127,16 +159,18 @@ export function useChat() {
         timing: response.timing,
         standalone_query: response.standalone_query,
       });
-      
     } catch (error) {
       console.error(error);
       const errorMsgId = uuidv4();
-      setMessages(prev => [...prev, {
-        id: errorMsgId,
-        role: 'assistant',
-        content: 'Đã có lỗi xảy ra. Vui lòng thử lại sau.',
-        timestamp: Date.now()
-      }]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: errorMsgId,
+          role: 'assistant',
+          content: 'Đã có lỗi xảy ra. Vui lòng thử lại sau.',
+          timestamp: Date.now(),
+        },
+      ]);
     } finally {
       setIsLoading(false);
       setChatStatus('idle');
@@ -145,10 +179,13 @@ export function useChat() {
 
   const clearChat = () => {
     setMessages([]);
-    // Generate new session ID to completely refresh context/memory on UI/Session level
     const newSid = uuidv4();
-    sessionStorage.setItem('petcare_session_id', newSid);
-    setSessionId(newSid);
+    sessionIdRef.current = newSid;
+    try {
+      sessionStorage.setItem(SESSION_STORAGE_KEY, newSid);
+    } catch {
+      // Ignore storage errors in restricted browsing modes
+    }
   };
 
   return {
@@ -157,6 +194,6 @@ export function useChat() {
     isHistoryLoading,
     sendMessage,
     chatStatus,
-    clearChat
+    clearChat,
   };
 }

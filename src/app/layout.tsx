@@ -1,33 +1,43 @@
-import type { Metadata } from "next";
-import { Be_Vietnam_Pro, JetBrains_Mono } from "next/font/google";
-import { QueryProvider } from "../components/providers/QueryProvider";
-import "./globals.css";
+import type { Metadata } from 'next';
+import { Be_Vietnam_Pro, JetBrains_Mono, Nunito } from 'next/font/google';
+import { QueryProvider } from '../components/providers/QueryProvider';
+import './globals.css';
+
+const nunito = Nunito({
+  variable: '--font-display-ui',
+  subsets: ['latin', 'vietnamese'],
+  weight: ['600', '700', '800'],
+  display: 'swap',
+});
 
 const beVietnamPro = Be_Vietnam_Pro({
-  variable: "--font-sans-ui",
-  subsets: ["latin", "vietnamese"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
+  variable: '--font-sans-ui',
+  subsets: ['latin', 'vietnamese'],
+  weight: ['400', '500', '600', '700'],
+  display: 'swap',
 });
 
 const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-mono-ui",
-  subsets: ["latin", "vietnamese"],
-  weight: ["500", "600", "700"],
-  display: "swap",
+  variable: '--font-mono-ui',
+  subsets: ['latin', 'vietnamese'],
+  weight: ['500', '600', '700'],
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: "Petcare - Phòng Khám & Spa Thú Cưng",
+  title: 'Petcare - Phòng Khám & Spa Thú Cưng',
   description:
-    "Trợ lý chăm sóc thú cưng kết hợp đặt lịch spa, khám bệnh và lưu trú thú cưng trực tuyến",
+    'Trợ lý chăm sóc thú cưng kết hợp đặt lịch spa, khám bệnh và lưu trú thú cưng trực tuyến',
 };
 
 const themeInitScript = `
 (function() {
   try {
     var stored = localStorage.getItem('petcare-theme');
-    if (stored === 'dark') {
+    if (
+      stored === 'dark' ||
+      (!stored && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    ) {
       document.documentElement.classList.add('dark');
     } else {
       document.documentElement.classList.remove('dark');
@@ -45,7 +55,7 @@ export default function RootLayout({
     <html
       lang="vi"
       suppressHydrationWarning
-      className={`${beVietnamPro.variable} ${jetbrainsMono.variable} min-h-full antialiased`}
+      className={`${nunito.variable} ${beVietnamPro.variable} ${jetbrainsMono.variable} min-h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />

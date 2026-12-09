@@ -1,6 +1,8 @@
+'use client';
+
 import React, { useState, useRef, KeyboardEvent } from 'react';
 import { SendHorizontal } from 'lucide-react';
-import { cn } from '../ui/Button';
+import { cn } from '../../utils/cn';
 
 interface MessageInputProps {
   onSendMessage: (message: string) => void;
@@ -10,13 +12,14 @@ interface MessageInputProps {
 export function MessageInput({ onSendMessage, isLoading }: MessageInputProps) {
   const [content, setContent] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const rafRef = useRef<number | null>(null);
 
   const handleSend = () => {
     if (content.trim() && !isLoading) {
       onSendMessage(content.trim());
       setContent('');
       if (textareaRef.current) {
-        textareaRef.current.style.height = 'inherit';
+        textareaRef.current.style.height = 'auto';
       }
     }
   };
@@ -30,34 +33,32 @@ export function MessageInput({ onSendMessage, isLoading }: MessageInputProps) {
 
   const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setContent(e.target.value);
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'inherit';
-      const computed = window.getComputedStyle(textareaRef.current);
-      const height =
-        parseInt(computed.getPropertyValue('border-top-width'), 10) +
-        parseInt(computed.getPropertyValue('padding-top'), 10) +
-        textareaRef.current.scrollHeight +
-        parseInt(computed.getPropertyValue('padding-bottom'), 10) +
-        parseInt(computed.getPropertyValue('border-bottom-width'), 10);
+    const el = textareaRef.current;
+    if (!el) return;
 
-      textareaRef.current.style.height = `${Math.min(height, 144)}px`;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
     }
+    rafRef.current = requestAnimationFrame(() => {
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+    });
   };
 
   const canSend = Boolean(content.trim() && !isLoading);
 
   return (
-    <div className="p-3.5 sm:p-4 bg-surface-card border-t border-rim w-full flex-shrink-0">
+    <div className="p-2.5 sm:p-3 bg-surface-card border-t-2 border-rim w-full flex-shrink-0">
       <div className="max-w-3xl mx-auto">
-        <div className="flex items-end gap-2 bg-surface-pure border border-strong focus-within:border-control-active-border focus-within:ring-2 focus-within:ring-focus-ring/20 rounded-[12px] pl-3.5 pr-2 py-2 transition-colors">
+        <div className="flex items-end gap-2 bg-surface-pure border-2 border-clay shadow-[var(--shadow-clay-inset)] focus-within:border-control-active-border focus-within:ring-2 focus-within:ring-focus-ring/20 rounded-[26px] pl-4 pr-2 py-2 transition-colors">
           <textarea
             ref={textareaRef}
             value={content}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
-            placeholder="Hỏi về chăm sóc, spa hoặc đặt lịch..."
+            placeholder="Nhắn hỏi Petcare về bé cưng..."
             aria-label="Nhập câu hỏi tư vấn chăm sóc thú cưng"
-            className="flex-1 max-h-[144px] min-h-[38px] py-1.5 bg-transparent resize-none focus:outline-none overflow-y-auto text-ink-primary placeholder-ink-muted text-sm sm:text-[15px] leading-relaxed no-scrollbar"
+            className="flex-1 max-h-[144px] min-h-[40px] py-2 bg-transparent resize-none focus:outline-none overflow-y-auto text-ink-primary placeholder-ink-muted text-sm leading-relaxed no-scrollbar"
             rows={1}
             disabled={isLoading}
           />
@@ -68,18 +69,18 @@ export function MessageInput({ onSendMessage, isLoading }: MessageInputProps) {
             disabled={!canSend}
             aria-label="Gửi tin nhắn"
             className={cn(
-              'h-9 px-3.5 rounded-[9px] transition-colors flex items-center justify-center gap-1.5 text-xs font-semibold flex-shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
+              'min-h-11 px-4 rounded-full border-2 transition-all duration-200 flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold flex-shrink-0 cursor-pointer active:translate-y-[1px] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface-pure',
               canSend
-                ? 'bg-accent-collar hover:bg-accent-collar-hover text-white'
-                : 'bg-surface-subtle text-ink-disabled disabled:cursor-not-allowed'
+                ? 'bg-accent-collar hover:bg-accent-collar-hover border-white/25 text-white shadow-[var(--shadow-clay-pill)]'
+                : 'bg-surface-subtle text-ink-muted border-rim disabled:opacity-65 disabled:cursor-not-allowed'
             )}
           >
             <span className="hidden sm:inline">Gửi</span>
-            <SendHorizontal size={15} />
+            <SendHorizontal size={16} aria-hidden="true" />
           </button>
         </div>
-        <p className="text-center mt-2 text-[11px] text-ink-muted">
-          Thông tin tư vấn mang tính tham khảo. Với biểu hiện bất thường, vui lòng đặt lịch để bác sĩ thú y thăm khám trực tiếp.
+        <p className="text-center mt-1.5 text-xs text-ink-muted leading-snug text-pretty">
+          Thông tin tư vấn mang tính tham khảo. Với biểu hiện bất thường, vui lòng đặt lịch để bác sĩ thú y thăm khám trực{'\u00A0'}tiếp.
         </p>
       </div>
     </div>
