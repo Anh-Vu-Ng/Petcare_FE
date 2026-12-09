@@ -6,12 +6,37 @@ import {
   PriceEstimateItem,
   AvailableSlotsResponse,
   AVAILABLE_SERVICES,
-  ServiceId,
   TimeSlot,
 } from '../types/booking';
+
 const RAW_API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || '';
-const API_BASE_URL = RAW_API_BASE_URL ? RAW_API_BASE_URL.replace(/\/+$/, '') : (typeof window !== 'undefined' ? '' : 'http://localhost:8000');
+const API_BASE_URL = RAW_API_BASE_URL
+  ? RAW_API_BASE_URL.replace(/\/+$/, '')
+  : typeof window !== 'undefined'
+  ? ''
+  : 'http://localhost:8000';
 const STORAGE_KEY = 'petcare_mock_bookings';
+
+interface RawPriceItem {
+  service_id?: string;
+  id?: string;
+  service_name?: string;
+  is_quote_only?: boolean;
+  unit_price?: number | string;
+  total_price?: number | string;
+  note?: string;
+}
+
+interface RawTimeSlot {
+  time?: string;
+  slot?: string;
+  time_slot?: string;
+  is_morning?: boolean;
+  available?: boolean;
+  is_available?: boolean;
+  status?: string;
+  remaining_capacity?: number;
+}
 
 // Helper to get local stored bookings for offline testing
 function getStoredBookings(): BookingDetail[] {
@@ -83,7 +108,7 @@ export function computeClientEstimate(
 
     let unitPrice = def.basePrice;
     if (def.weightTierFactor) {
-      unitPrice = Math.round(def.basePrice * weightFactor / 1000) * 1000;
+      unitPrice = Math.round((def.basePrice * weightFactor) / 1000) * 1000;
     }
 
     let itemTotal = unitPrice;
@@ -113,7 +138,9 @@ export function computeClientEstimate(
       is_quote_only: false,
       unit_price: unitPrice,
       total_price: itemTotal,
-      note: def.isDurationBased ? `${durationDays} ngày (${unitPrice.toLocaleString('vi-VN')}đ/ngày)` : undefined,
+      note: def.isDurationBased
+        ? `${durationDays} ngày (${unitPrice.toLocaleString('vi-VN')}đ/ngày)`
+        : undefined,
     };
   });
 
@@ -165,8 +192,9 @@ export const bookingApi = {
       }
 
       // 1. Defensively normalize items list
-      const rawItems = Array.isArray(resJson.items) && resJson.items.length > 0 ? resJson.items : fallback.items;
-      const normalizedItems = rawItems.map((item: any) => {
+      const rawItems: RawPriceItem[] =
+        Array.isArray(resJson.items) && resJson.items.length > 0 ? resJson.items : fallback.items;
+      const normalizedItems: PriceEstimateItem[] = rawItems.map((item) => {
         const serviceDef = AVAILABLE_SERVICES.find(
           (s) => s.id === item.service_id || s.id === item.id
         );
@@ -175,15 +203,13 @@ export const bookingApi = {
         );
 
         const serviceId = item.service_id || item.id || serviceDef?.id || 'service';
-        // Ensure human-friendly Vietnamese service name instead of raw ID
         const serviceName =
-          (item.service_name && item.service_name !== serviceId)
+          item.service_name && item.service_name !== serviceId
             ? item.service_name
             : serviceDef?.name || fallbackItem?.service_name || serviceId;
 
         const isQuoteOnly = Boolean(item.is_quote_only ?? serviceDef?.isQuoteOnly ?? false);
 
-        // Resolve item pricing if backend returned 0 for a known service
         let unitPrice = Number(item.unit_price) || 0;
         let totalPrice = Number(item.total_price) || 0;
         if (!isQuoteOnly && totalPrice === 0 && fallbackItem && fallbackItem.total_price > 0) {
@@ -191,7 +217,6 @@ export const bookingApi = {
           unitPrice = fallbackItem.unit_price;
         }
 
-        // Clean up error notes if price is properly resolved
         let note = item.note;
         if (note && note.includes('Không tìm thấy') && totalPrice > 0) {
           note = serviceDef?.isDurationBased
@@ -213,24 +238,28 @@ export const bookingApi = {
 
       // 2. Reconcile subtotal and final_total
       const computedSubtotal = normalizedItems.reduce(
-        (sum: number, item: PriceEstimateItem) => sum + (item.total_price || 0),
+        (sum, item) => sum + (item.total_price || 0),
         0
       );
       const rawSubtotal = Number(resJson.subtotal);
-      const subtotal = (!isNaN(rawSubtotal) && rawSubtotal > 0) ? rawSubtotal : (computedSubtotal || fallback.subtotal);
+      const subtotal =
+        !isNaN(rawSubtotal) && rawSubtotal > 0 ? rawSubtotal : computedSubtotal || fallback.subtotal;
 
-      const discountAmount = typeof resJson.discount_amount === 'number'
-        ? resJson.discount_amount
-        : Number(resJson.discount_amount) || fallback.discount_amount;
+      const discountAmount =
+        typeof resJson.discount_amount === 'number'
+          ? resJson.discount_amount
+          : Number(resJson.discount_amount) || fallback.discount_amount;
 
-      const discountPercentage = typeof resJson.discount_percentage === 'number'
-        ? resJson.discount_percentage
-        : Number(resJson.discount_percentage) || fallback.discount_percentage;
+      const discountPercentage =
+        typeof resJson.discount_percentage === 'number'
+          ? resJson.discount_percentage
+          : Number(resJson.discount_percentage) || fallback.discount_percentage;
 
       const rawFinalTotal = Number(resJson.final_total);
-      const finalTotal = (!isNaN(rawFinalTotal) && rawFinalTotal > 0)
-        ? rawFinalTotal
-        : Math.max(0, subtotal - discountAmount);
+      const finalTotal =
+        !isNaN(rawFinalTotal) && rawFinalTotal > 0
+          ? rawFinalTotal
+          : Math.max(0, subtotal - discountAmount);
 
       return {
         items: normalizedItems,
@@ -238,12 +267,16 @@ export const bookingApi = {
         discount_amount: discountAmount,
         discount_percentage: discountPercentage,
         final_total: finalTotal,
-        has_quote_only_service: Boolean(resJson.has_quote_only_service ?? fallback.has_quote_only_service),
-        free_gifts: Array.isArray(resJson.free_gifts) && resJson.free_gifts.length > 0 ? resJson.free_gifts : fallback.free_gifts,
+        has_quote_only_service: Boolean(
+          resJson.has_quote_only_service ?? fallback.has_quote_only_service
+        ),
+        free_gifts:
+          Array.isArray(resJson.free_gifts) && resJson.free_gifts.length > 0
+            ? resJson.free_gifts
+            : fallback.free_gifts,
         disclaimer: resJson.disclaimer || fallback.disclaimer,
       };
-    } catch (error) {
-      // Offline fallback computation
+    } catch {
       return fallback;
     }
   },
@@ -291,7 +324,7 @@ export const bookingApi = {
       }
 
       const resJson = await response.json();
-      const rawSlotsList = Array.isArray(resJson?.slots)
+      const rawSlotsList: Array<string | RawTimeSlot> = Array.isArray(resJson?.slots)
         ? resJson.slots
         : Array.isArray(resJson)
         ? resJson
@@ -301,21 +334,25 @@ export const bookingApi = {
         throw new Error('Empty slots from backend, using standard schedule');
       }
 
-      const mappedSlots: TimeSlot[] = rawSlotsList.map((slot: any) => {
-        const time = typeof slot === 'string' ? slot : (slot.time || slot.slot || slot.time_slot || '');
+      const mappedSlots: TimeSlot[] = rawSlotsList.map((slot) => {
+        const slotObj: RawTimeSlot = typeof slot === 'string' ? { time: slot } : slot;
+        const time = slotObj.time || slotObj.slot || slotObj.time_slot || '';
         const [hours, mins] = time.split(':').map(Number);
-        const slotMinutes = (!isNaN(hours) && !isNaN(mins)) ? (hours * 60 + mins) : 0;
-        const isMorning = slot.is_morning !== undefined
-          ? Boolean(slot.is_morning)
-          : (!isNaN(hours) ? hours < 12 : true);
+        const slotMinutes = !isNaN(hours) && !isNaN(mins) ? hours * 60 + mins : 0;
+        const isMorning =
+          slotObj.is_morning !== undefined
+            ? Boolean(slotObj.is_morning)
+            : !isNaN(hours)
+            ? hours < 12
+            : true;
 
-        let isAvail = slot.available !== undefined
-          ? Boolean(slot.available)
-          : slot.is_available !== undefined
-          ? Boolean(slot.is_available)
-          : slot.status !== 'BOOKED' && slot.status !== 'UNAVAILABLE';
+        let isAvail =
+          slotObj.available !== undefined
+            ? Boolean(slotObj.available)
+            : slotObj.is_available !== undefined
+            ? Boolean(slotObj.is_available)
+            : slotObj.status !== 'BOOKED' && slotObj.status !== 'UNAVAILABLE';
 
-        // Check if slot has passed today
         if (isToday && slotMinutes > 0 && slotMinutes <= currentMinutes + 30) {
           isAvail = false;
         }
@@ -324,11 +361,10 @@ export const bookingApi = {
           time,
           available: isAvail,
           is_morning: isMorning,
-          remaining_capacity: slot.remaining_capacity ?? (isAvail ? 3 : 0),
+          remaining_capacity: slotObj.remaining_capacity ?? (isAvail ? 3 : 0),
         };
       });
 
-      // Ensure both morning and afternoon schedules exist
       const hasMorning = mappedSlots.some((s) => s.is_morning && s.time);
       const hasAfternoon = mappedSlots.some((s) => !s.is_morning && s.time);
 
@@ -346,8 +382,7 @@ export const bookingApi = {
         is_closed: Boolean(resJson.is_closed),
         note: resJson.note || (isSunday ? 'Chủ nhật phòng khám mở cửa đến 17:00' : undefined),
       };
-    } catch (error) {
-      // Mock slots generator
+    } catch {
       const slots: TimeSlot[] = [
         ...morningTemplate.map((t) => createFallbackSlot(t, true)),
         ...afternoonTemplate.map((t) => createFallbackSlot(t, false)),
@@ -381,10 +416,9 @@ export const bookingApi = {
         saveStoredBooking(resData.booking);
       }
       return resData;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.warn('Backend offline or failed, generating mock booking pass:', error);
 
-      // Generate unique mock code: BK-YYYYMMDD-XXXX
       const datePart = data.booking_date.replace(/-/g, '');
       const randPart = Math.random().toString(36).substring(2, 6).toUpperCase();
       const bookingCode = `BK-${datePart}-${randPart}`;
@@ -445,7 +479,7 @@ export const bookingApi = {
       }
 
       return await response.json();
-    } catch (error) {
+    } catch {
       const localList = getStoredBookings();
       const found = localList.find(
         (b) => b.booking_code.toUpperCase() === bookingCode.trim().toUpperCase()
@@ -467,7 +501,7 @@ export const bookingApi = {
 
       const data = await response.json();
       return Array.isArray(data) ? data : data.bookings || [];
-    } catch (error) {
+    } catch {
       const localList = getStoredBookings();
       return localList.filter((b) => b.customer_phone.includes(phone.trim()));
     }
