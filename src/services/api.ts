@@ -1,6 +1,18 @@
-import { ChatRequest, ChatResponse, Message } from '../types/chat';
+import { ChatRequest, ChatResponse, Message, Role } from '../types/chat';
+
 const RAW_API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_API_URL || '';
-const API_BASE_URL = RAW_API_BASE_URL ? RAW_API_BASE_URL.replace(/\/+$/, '') : (typeof window !== 'undefined' ? '' : 'http://localhost:8000');
+const API_BASE_URL = RAW_API_BASE_URL
+  ? RAW_API_BASE_URL.replace(/\/+$/, '')
+  : typeof window !== 'undefined'
+  ? ''
+  : 'http://localhost:8000';
+
+interface RawHistoryMessage {
+  id?: string;
+  role: Role;
+  content: string;
+  created_at?: string | number;
+}
 
 export const chatApi = {
   async sendMessage(request: ChatRequest): Promise<ChatResponse> {
@@ -22,13 +34,14 @@ export const chatApi = {
       console.error('Error sending message:', error);
       // For development: Mock response if backend is offline
       return {
-        answer: 'Xin lỗi, hiện tại tôi không thể kết nối tới máy chủ (Backend chưa hoạt động). Vui lòng thử lại sau!',
+        answer:
+          'Xin lỗi, hiện tại tôi không thể kết nối tới máy chủ (Backend chưa hoạt động). Vui lòng thử lại sau!',
         intent: 'GREETING',
         from_cache: false,
         elapsed_time: 0.05,
         num_docs: 0,
         context_docs: [],
-        timing: { "mock_delay": 0.05 }
+        timing: { mock_delay: 0.05 },
       };
     }
   },
@@ -43,18 +56,16 @@ export const chatApi = {
       }
 
       const data = await response.json();
-      const messages = Array.isArray(data) ? data : (data.messages || []);
-      // Map database format created_at / role to Message format if needed
-      return messages.map((m: any, idx: number) => ({
+      const messages: RawHistoryMessage[] = Array.isArray(data) ? data : data.messages || [];
+      return messages.map((m, idx) => ({
         id: m.id || `hist-${idx}`,
         role: m.role,
         content: m.content,
-        timestamp: m.created_at ? new Date(m.created_at).getTime() : Date.now()
+        timestamp: m.created_at ? new Date(m.created_at).getTime() : Date.now(),
       }));
     } catch (error) {
       console.error('Error fetching history:', error);
       return [];
     }
-  }
+  },
 };
-
