@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { Button } from '../components/ui/Button';
 
 export default function ErrorBoundary({
   error,
@@ -15,26 +16,26 @@ export default function ErrorBoundary({
   }, [error]);
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-surface-ground p-4">
-      <div className="max-w-md w-full bg-surface-card rounded-[14px] p-6 sm:p-8 border border-rim text-center">
-        <div className="w-14 h-14 bg-state-error-soft text-state-error-ink rounded-[12px] flex items-center justify-center mx-auto mb-4 border border-state-error-border">
-          <AlertTriangle size={28} />
+    <main className="min-h-screen w-full flex items-center justify-center p-4">
+      <div className="max-w-md w-full clay-card rounded-[28px] p-6 sm:p-8 text-center">
+        <div className="w-16 h-16 bg-state-error-soft text-state-error-ink rounded-full flex items-center justify-center mx-auto mb-4 border-2 border-state-error-border shadow-[var(--shadow-clay-soft)]">
+          <AlertTriangle size={28} aria-hidden="true" />
         </div>
-        <h2 className="text-lg sm:text-xl font-bold text-ink-primary mb-2">
+        <h1 className="font-display text-xl font-bold text-ink-primary mb-2">
           Đã xảy ra sự cố tải trang
-        </h2>
-        <p className="text-xs sm:text-sm text-ink-secondary mb-6 leading-relaxed">
+        </h1>
+        <p className="text-sm text-ink-secondary mb-6 leading-relaxed">
           Hệ thống gặp trục trặc khi kết nối hoặc hiển thị dữ liệu. Vui lòng nhấn nút tải lại bên dưới.
         </p>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           onClick={() => reset()}
-          className="w-full py-2.5 px-4 bg-shell-bg hover:bg-shell-surface text-shell-ink-bright font-semibold text-sm rounded-[10px] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full"
         >
-          <RotateCcw size={15} />
+          <RotateCcw size={16} aria-hidden="true" />
           <span>Tải lại trang</span>
-        </button>
+        </Button>
       </div>
-    </div>
+    </main>
   );
 }
